@@ -323,6 +323,26 @@ class LabSpine(LabCase):
         self.assertNotIn("CORTEX", model)
         self.assertNotIn("live-key", model)
 
+    def test_an_export_line_keeps_a_command_substitution_whole(self):
+        # Whitespace inside $( ... ) is the substitution's own: splitting
+        # there wrote SPINE_MODEL=$(printf into the lab, which bash
+        # refuses, so the lab could not boot on a model line the live
+        # core reads fine. The same holds for ${ ... } defaults and
+        # arithmetic, and the assignment after one still reaches the
+        # SPINE_KEYS filter apart.
+        (self.root / "secrets" / "spine.env").write_text(
+            "export SPINE_MODEL=$(printf m-1) CORTEX_API_KEY=<redacted> "
+            "LADDER_URL=${LADDER_URL:-http://ladder.invalid/v1} "
+            "SPINE_CONTEXT_WINDOW=$((64 * 1024))\n")
+        folder = self.root / "lab-subst"
+        lab.prepare(folder, self.root / "secrets")
+        model = (folder / "secrets" / "spine.env").read_text()
+        self.assertIn("SPINE_MODEL=$(printf m-1)", model)
+        self.assertIn("LADDER_URL=${LADDER_URL:-http://ladder.invalid/v1}", model)
+        self.assertIn("SPINE_CONTEXT_WINDOW=$((64 * 1024))", model)
+        self.assertNotIn("CORTEX", model)
+        self.assertNotIn("live-key", model)
+
     def test_a_spine_that_exits_is_a_lab_error(self):
         os.environ["FAKE_SPINE_FAIL"] = "1"
         with self.assertRaises(lab.LabError) as caught:
