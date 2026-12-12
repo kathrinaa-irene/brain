@@ -105,7 +105,13 @@ def _read_env(path: Path) -> list[tuple[str, str]]:
         if not text or text.startswith("#") or "=" not in text:
             continue
         key, _, value = text.partition("=")
-        out.append((key.strip().removeprefix("export ").strip(), value.strip()))
+        key = key.strip()
+        # spine.env is sourced by the shell (bin/spine), where a tab after
+        # export is the same export; only stripping "export " dropped a
+        # tab-exported model line from the lab while the live core read it.
+        if key.startswith("export") and key[6:7].isspace():
+            key = key[6:].strip()
+        out.append((key, value.strip()))
     return out
 
 
