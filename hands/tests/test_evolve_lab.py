@@ -265,6 +265,20 @@ class LabSpine(LabCase):
         self.assertEqual((folder / "secrets" / "openhuman.key").read_text(), key)
         self.assertEqual(first.token, second.token)
 
+    def test_a_tab_after_export_still_gives_the_lab_its_model(self):
+        # bin/spine sources spine.env, so export<TAB>SPINE_MODEL=... sets
+        # the live model; prepare must copy that line, not drop it for
+        # want of a space after export.
+        (self.root / "secrets" / "spine.env").write_text(
+            "export\tSPINE_MODEL=m-1\nexport\tLADDER_URL=http://ladder.invalid/v1\n"
+            "CORTEX_URL=http://127.0.0.1:3141\n")
+        folder = self.root / "lab"
+        lab.prepare(folder, self.root / "secrets")
+        model = (folder / "secrets" / "spine.env").read_text()
+        self.assertIn("SPINE_MODEL=m-1", model)
+        self.assertIn("LADDER_URL=http://ladder.invalid/v1", model)
+        self.assertNotIn("CORTEX", model)
+
     def test_a_spine_that_exits_is_a_lab_error(self):
         os.environ["FAKE_SPINE_FAIL"] = "1"
         with self.assertRaises(lab.LabError) as caught:
