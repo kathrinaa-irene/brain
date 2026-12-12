@@ -34,7 +34,6 @@ from __future__ import annotations
 import itertools
 import os
 import secrets as _secrets
-import shlex
 import signal
 import socket
 import subprocess
@@ -95,6 +94,49 @@ class Lab:
         return {"OPENHUMAN_CORE_URL": self.url, "OPENHUMAN_CORE_TOKEN": self.token}
 
 
+def _shell_words(text: str) -> list[str] | None:
+    """TEXT split the shell's way, each word kept in its own spelling:
+    quotes and expansions survive for the lab's spine.env to be sourced
+    as the live one was, a # starts a comment only where a word could
+    start (SPINE_MODEL=m#1 keeps its #), and an unterminated quote is
+    no words at all, as the shell would refuse the line."""
+    words: list[str] = []
+    word = ""
+    quote = ""
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            word += ch
+            if ch == quote:
+                quote = ""
+            elif ch == "\\" and quote == '"' and i + 1 < len(text):
+                i += 1
+                word += text[i]
+        elif ch in "'\"":
+            quote = ch
+            word += ch
+        elif ch == "\\":
+            if i + 1 >= len(text):
+                return None
+            word += ch + text[i + 1]
+            i += 1
+        elif ch.isspace():
+            if word:
+                words.append(word)
+                word = ""
+        elif ch == "#" and not word:
+            break
+        else:
+            word += ch
+        i += 1
+    if quote:
+        return None
+    if word:
+        words.append(word)
+    return words
+
+
 def _read_env(path: Path) -> list[tuple[str, str]]:
     out = []
     try:
@@ -116,14 +158,13 @@ def _read_env(path: Path) -> list[tuple[str, str]]:
         # filter sees every key and a CORTEX_* one cannot ride into the
         # lab inside the model line's value.
         if key.startswith("export") and key[6:7].isspace():
-            try:
-                words = shlex.split(text, comments=True, posix=True)
-            except ValueError:
+            words = _shell_words(text)
+            if words is None:
                 continue
             for word in words[1:]:
                 name, sep, val = word.partition("=")
                 if sep and name:
-                    out.append((name, shlex.quote(val) if val != shlex.quote(val) else val))
+                    out.append((name, val))
             continue
         out.append((key, value.strip()))
     return out

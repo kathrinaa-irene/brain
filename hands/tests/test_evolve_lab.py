@@ -295,6 +295,21 @@ class LabSpine(LabCase):
             self.assertNotIn("CORTEX", model)
             self.assertNotIn("live-key", model)
 
+    def test_an_export_line_keeps_its_hash_and_its_expansion(self):
+        # A # inside a value is part of the value, not a comment, and a
+        # quoted "$HOST" must reach the lab still expandable, not frozen
+        # as the literal characters; only the # after whitespace starts
+        # the comment, and what it hides stays out.
+        (self.root / "secrets" / "spine.env").write_text(
+            'export SPINE_MODEL=m#1 LADDER_URL="http://$HOST/v1" # CORTEX_API_KEY=live-key\n')
+        folder = self.root / "lab"
+        lab.prepare(folder, self.root / "secrets")
+        model = (folder / "secrets" / "spine.env").read_text()
+        self.assertIn("SPINE_MODEL=m#1", model)
+        self.assertIn('LADDER_URL="http://$HOST/v1"', model)
+        self.assertNotIn("CORTEX", model)
+        self.assertNotIn("live-key", model)
+
     def test_a_spine_that_exits_is_a_lab_error(self):
         os.environ["FAKE_SPINE_FAIL"] = "1"
         with self.assertRaises(lab.LabError) as caught:
