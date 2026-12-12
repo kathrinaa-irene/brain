@@ -295,6 +295,19 @@ class LabSpine(LabCase):
             self.assertNotIn("CORTEX", model)
             self.assertNotIn("live-key", model)
 
+    def test_a_second_assignment_on_a_plain_line_does_not_ride_into_the_lab(self):
+        # The plain spelling sets both variables when bin/spine sources
+        # spine.env, so it must reach the SPINE_KEYS filter apart too.
+        (self.root / "secrets" / "spine.env").write_text(
+            "SPINE_MODEL=m-1 CORTEX_API_KEY=<redacted> LADDER_URL=http://ladder.invalid/v1\n")
+        folder = self.root / "lab-plain"
+        lab.prepare(folder, self.root / "secrets")
+        model = (folder / "secrets" / "spine.env").read_text()
+        self.assertIn("SPINE_MODEL=m-1", model)
+        self.assertIn("LADDER_URL=http://ladder.invalid/v1", model)
+        self.assertNotIn("CORTEX", model)
+        self.assertNotIn("live-key", model)
+
     def test_an_export_line_keeps_its_hash_and_its_expansion(self):
         # A # inside a value is part of the value, not a comment, and a
         # quoted "$HOST" must reach the lab still expandable, not frozen
