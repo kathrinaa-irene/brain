@@ -32,9 +32,9 @@ for a stand-in that answers /health.
 from __future__ import annotations
 
 import itertools
-import shlex
 import os
 import secrets as _secrets
+import shlex
 import signal
 import socket
 import subprocess
