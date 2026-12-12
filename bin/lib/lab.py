@@ -32,6 +32,7 @@ for a stand-in that answers /health.
 from __future__ import annotations
 
 import itertools
+import shlex
 import os
 import secrets as _secrets
 import signal
@@ -109,8 +110,21 @@ def _read_env(path: Path) -> list[tuple[str, str]]:
         # spine.env is sourced by the shell (bin/spine), where a tab after
         # export is the same export; only stripping "export " dropped a
         # tab-exported model line from the lab while the live core read it.
+        # An export line may also carry several assignments
+        # (export SPINE_MODEL=m CORTEX_API_KEY=...): split it the shell's
+        # way and keep each assignment apart, so prepare's SPINE_KEYS
+        # filter sees every key and a CORTEX_* one cannot ride into the
+        # lab inside the model line's value.
         if key.startswith("export") and key[6:7].isspace():
-            key = key[6:].strip()
+            try:
+                words = shlex.split(text, comments=True, posix=True)
+            except ValueError:
+                continue
+            for word in words[1:]:
+                name, sep, val = word.partition("=")
+                if sep and name:
+                    out.append((name, shlex.quote(val) if val != shlex.quote(val) else val))
+            continue
         out.append((key, value.strip()))
     return out
 
