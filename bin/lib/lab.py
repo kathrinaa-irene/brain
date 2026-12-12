@@ -166,6 +166,16 @@ def _read_env(path: Path) -> list[tuple[str, str]]:
                 if sep and name:
                     out.append((name, val))
             continue
+        # The plain spelling carries several assignments the same way
+        # (SPINE_MODEL=m CORTEX_API_KEY=<redacted> sets both when sourced), so
+        # split it too when every word is an assignment; a value with
+        # spaces that is not assignments keeps its old whole-line read.
+        words = _shell_words(text)
+        if words is not None and len(words) > 1:
+            pairs = [word.partition("=") for word in words]
+            if all(sep and name.isidentifier() for name, sep, _ in pairs):
+                out.extend((name, val) for name, _, val in pairs)
+                continue
         out.append((key, value.strip()))
     return out
 
