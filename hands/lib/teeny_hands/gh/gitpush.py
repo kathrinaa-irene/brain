@@ -72,7 +72,8 @@ _LOCAL = ("127.0.0.1", "localhost", "::1")
 
 def _base() -> str:
     """Where pushes go: an https base (http only for a local fake, file://
-    only for a local path, as the tests' bare remotes use), a host and a
+    only for a local path, as the tests' bare remotes use — the file://
+    form itself, since git reads file:/path as ssh to a host named file), a host and a
     possible port, and nothing the repo path would glue onto wrongly — no
     query or fragment (empty ones included, since the raw delimiters are
     what glue), no credentials, no whitespace or control characters. The
@@ -96,7 +97,8 @@ def _base() -> str:
         pass
     elif parts.scheme == "http" and host in _LOCAL:
         pass
-    elif parts.scheme == "file" and host in ("", "localhost") and parts.path.startswith("/"):
+    elif (parts.scheme == "file" and value.lower().startswith("file://")
+          and host in ("", "localhost") and parts.path.startswith("/")):
         pass
     else:
         raise refused

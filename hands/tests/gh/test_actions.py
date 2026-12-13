@@ -72,7 +72,7 @@ class RemoteUrlTest(Scratch):
                "https://@github.com", "https://github.com:99999", "https://github.com:0",
                "https://github.com:abc", "ftp://github.com", "ssh://git@github.com",
                "git://github.com", "https:///x", '"https://github.com "', "https://git\thub.com",
-               "https://[bad]", "file://evil.example/remotes", "file:relative/remotes"]
+               "https://[bad]", "file://evil.example/remotes", "file:relative/remotes", "file:/tmp/remotes"]
         for base in bad:
             with self.subTest(base=base):
                 self.configure(GITHUB_GIT_BASE=base)
