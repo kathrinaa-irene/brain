@@ -164,6 +164,37 @@ class WalletConfigTest(ConfigCase):
         self.assertNotIn("notes3", doc)
         self.assertEqual(doc["wallet_policy"], {"automation_enabled": False, "apply_to_interactive": True, "assets": []})
 
+    def test_a_header_spelled_inside_a_value_is_text_not_a_table(self):
+        # Three spellings of the same trap: a multiline string closing
+        # with a quote of its own inside the delimiter, an array element
+        # that spells the policy header, and a U+0085 inside a single-line
+        # string (TOML lets it sit there; it is no line ending). None may
+        # start or end the drop, and the table after each is kept.
+        cases = [
+            (
+                '[wallet_policy]\nnote = ["""a"""", """\nb\n"""]\n'
+                '[inbound]\nagent_id = "keep"\n',
+                lambda doc: self.assertEqual(doc["inbound"]["agent_id"], "keep"),
+            ),
+            (
+                '[notes]\nitems = [\n["wallet_policy"]\n]\n'
+                '[wallet_policy]\nautomation_enabled = true\n',
+                lambda doc: self.assertEqual(doc["notes"]["items"], [["wallet_policy"]]),
+            ),
+            (
+                '[wallet_policy]\nnote = "a\u0085\'\'\'"\n'
+                '[inbound]\nagent_id = "keep"\n',
+                lambda doc: self.assertEqual(doc["inbound"]["agent_id"], "keep"),
+            ),
+        ]
+        for text, kept in cases:
+            with self.subTest(text=text):
+                self.config.write_text(text)
+                code, _, _, doc = self.run_it({"DRY_RUN": "1"})
+                self.assertEqual(code, 0)
+                kept(doc)
+                self.assertEqual(doc["wallet_policy"], {"automation_enabled": False, "apply_to_interactive": True, "assets": []})
+
     def test_check(self):
         self.env.write_text("WALLET_CLUSTER=devnet\n")
         err = io.StringIO()
