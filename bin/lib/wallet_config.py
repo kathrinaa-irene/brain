@@ -127,21 +127,63 @@ def account_tables(section: dict | None) -> str:
     return out
 
 
-#: Every per-account table, whatever the account: the writer owns them all.
-_ACCOUNT_TABLES = re.compile(r"^\[\[?wallet_policy\.accounts\.[^\]\n]*\]\]?[ \t]*\n(?:(?!\[).*\n?)*", re.MULTILINE)
+#: A table header however it is spelled: `[ wallet_policy ] # caps`,
+#: `["wallet_policy".accounts.'solana_1']`, `[[wallet_policy.assets]]`.
+_HEADER = re.compile(r"^\s*\[\[?\s*(.+?)\s*\]\]?\s*(?:#.*)?$")
+_SEGMENT = re.compile(r'\"(?:[^"\\]|\\.)*"|\'[^\']*\'|[A-Za-z0-9_-]+')
 
 
-def _drop(text: str, header: str) -> str:
-    """Removes every table with this header: the header line up to the next."""
-    pattern = re.compile(r"^" + re.escape(header) + r"[ \t]*\n(?:(?!\[).*\n?)*", re.MULTILINE)
-    return pattern.sub("", text)
+def _segments(header: str) -> tuple[str, ...] | None:
+    """The dotted name a header spells, unquoted, or None if it is no header."""
+    match = _HEADER.match(header)
+    if not match:
+        return None
+    name, segments, pos = match.group(1), [], 0
+    while pos < len(name):
+        segment = _SEGMENT.match(name, pos)
+        if not segment:
+            return None
+        word = segment.group(0)
+        if word[0] == '"':
+            try:
+                word = json.loads(word)
+            except ValueError:
+                return None
+        elif word[0] == "'":
+            word = word[1:-1]
+        segments.append(word)
+        pos = segment.end()
+        while pos < len(name) and name[pos] in " \t":
+            pos += 1
+        if pos < len(name):
+            if name[pos] != ".":
+                return None
+            pos += 1
+            while pos < len(name) and name[pos] in " \t":
+                pos += 1
+            if pos >= len(name):
+                return None
+    return tuple(segments)
+
+
+def _drop(text: str) -> str:
+    """Removes `[wallet_policy]` and every table under it, however spelled:
+    the writer owns them all, so a stale account or asset table left behind
+    by a commented or quoted header must not survive into the new policy."""
+    out: list[str] = []
+    skipping = False
+    for line in text.splitlines(keepends=True):
+        segments = _segments(line)
+        if segments is not None:
+            skipping = segments[:1] == ("wallet_policy",)
+        if not skipping:
+            out.append(line)
+    return "".join(out)
 
 
 def write(config: Path, loaded: caps.Caps | None, giveaway: dict | None = None) -> None:
     text = config.read_text() if config.exists() else ""
-    text = _ACCOUNT_TABLES.sub("", text)
-    for header in ("[[wallet_policy.assets]]", "[wallet_policy]"):
-        text = _drop(text, header)
+    text = _drop(text)
     text = text.rstrip("\n")
     text = (text + "\n\n" if text else "") + tables(loaded) + account_tables(giveaway)
     tomllib.loads(text)  # never leave the core a file it cannot read
