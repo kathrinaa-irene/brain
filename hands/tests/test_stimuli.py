@@ -173,6 +173,9 @@ class InboxTest(Scratch):
             "2": '{"detail": {"ref": "111", "ref": "999"}}',
             "3": "not json",
             "4": '["ref", "111"]',
+            # Deeply nested and unterminated: the decoder can raise
+            # RecursionError, not ValueError, and that must not stop take.
+            "5": '{"detail":' + "[" * 2000 + "0" + "]" * 2000,
         }
         for ref in cases:
             stimuli.add("x", "mention", ref, f"event {ref}", who="ana")

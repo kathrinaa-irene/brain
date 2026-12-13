@@ -130,7 +130,7 @@ def _payload(raw: Any) -> Json:
     marked its rows taken by the time it reads them back."""
     try:
         got = json.loads(raw or "{}", object_pairs_hook=_no_repeats)
-    except ValueError:
+    except (ValueError, RecursionError):
         return {}
     return got if isinstance(got, dict) else {}
 
