@@ -49,6 +49,9 @@ class ClientTest(Scratch):
         # onto the base: plain http would send the token in the clear, and
         # after a query or a fragment the path would land in the wrong place.
         for base in ("http://api.github.com",
+                     "file://localhost/tmp",
+                     "ftp://127.0.0.1",
+                     "ws://localhost",
                      "https://api.github.com?x=1",
                      "https://api.github.com#top",
                      "https://api.github.com?",

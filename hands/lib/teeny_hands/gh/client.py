@@ -42,7 +42,7 @@ def _base(value: str | None) -> str:
         parts = urllib.parse.urlsplit(base)
     except ValueError:
         raise hand.HandError("GITHUB_API_BASE must be an https base with no query, fragment or credentials") from None
-    if parts.scheme != "https" and (parts.hostname or "") not in _LOCAL:
+    if parts.scheme != "https" and not (parts.scheme == "http" and (parts.hostname or "") in _LOCAL):
         raise hand.HandError("GITHUB_API_BASE must be https")
     # The token rides in every call's authorization header and the path is
     # glued onto the base, so a query, a fragment or credentials in it would
