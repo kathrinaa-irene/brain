@@ -56,7 +56,10 @@ class ClientTest(Scratch):
                      "https://user:secret@api.github.com",
                      "https://@api.github.com",
                      "https://api.github.com:99999",
-                     "https:///v1"):
+                     "https:///v1",
+                     "https://api.github.com\t/v3",
+                     "https://api.github.com /v3",
+                     "https://user:s@api.github.com\uff0fevil:443"):
             with self.subTest(base=base):
                 self.configure(GITHUB_API_BASE=base)
                 with self.assertRaises(hand.HandError):

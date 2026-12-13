@@ -32,7 +32,16 @@ _LOCAL = ("127.0.0.1", "localhost", "::1")
 
 def _base(value: str | None) -> str:
     base = (value or GITHUB_API_BASE).rstrip("/")
-    parts = urllib.parse.urlsplit(base)
+    # Whitespace/control characters are stripped by urlsplit's parse but
+    # would ride in the raw base the path is glued onto, and an authority
+    # urlsplit itself refuses (NFKC-invalid) must read as a refused base,
+    # not an uncaught ValueError naming it.
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in base):
+        raise hand.HandError("GITHUB_API_BASE must be an https base with no query, fragment or credentials")
+    try:
+        parts = urllib.parse.urlsplit(base)
+    except ValueError:
+        raise hand.HandError("GITHUB_API_BASE must be an https base with no query, fragment or credentials") from None
     if parts.scheme != "https" and (parts.hostname or "") not in _LOCAL:
         raise hand.HandError("GITHUB_API_BASE must be https")
     # The token rides in every call's authorization header and the path is
