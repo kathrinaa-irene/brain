@@ -143,6 +143,27 @@ class WalletConfigTest(ConfigCase):
         self.assertEqual(doc["inbound"]["sources"]["x:mentions"]["agent_id"], "teeny-mentions")
         self.assertEqual(doc["notes"]["a]b"]["text"], "kept")
 
+    def test_a_header_inside_a_multiline_string_is_text_not_a_table(self):
+        # A notes string quoting a policy header (and another table) is
+        # text: dropping from it would silently shorten the string, and
+        # a table spelled inside the policy's own string must not end
+        # the drop early and leave the rest of the policy behind.
+        self.config.write_text(
+            "[notes]\ntext = '''\nkeep\n [ wallet_policy ]\ndeleted\n"
+            " [notes2]\nend\n'''\n\n"
+            '[wallet_policy]\nnote = """\n[notes3]\nstill policy\n"""\n'
+            "automation_enabled = true\n"
+        )
+        code, _, _, doc = self.run_it({"DRY_RUN": "1"})
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            doc["notes"]["text"],
+            "keep\n [ wallet_policy ]\ndeleted\n [notes2]\nend\n",
+        )
+        self.assertNotIn("notes2", doc)
+        self.assertNotIn("notes3", doc)
+        self.assertEqual(doc["wallet_policy"], {"automation_enabled": False, "apply_to_interactive": True, "assets": []})
+
     def test_check(self):
         self.env.write_text("WALLET_CLUSTER=devnet\n")
         err = io.StringIO()
