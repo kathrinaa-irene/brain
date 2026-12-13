@@ -178,13 +178,16 @@ def _segments(header: str) -> tuple[str, ...] | None:
     return tuple(segments)
 
 
-def _multiline_after(line: str, multiline: str | None) -> str | None:
-    """The multiline-string delimiter still open at the end of `line`.
+def _context_after(line: str, multiline: str | None, depth: int) -> tuple[str | None, int]:
+    """The multiline delimiter and array depth still open at end of `line`.
 
-    A header spelled inside a multiline string is text, not a table, so
-    `_drop` must know a string is open before it reads a line as a header.
-    Single-line strings and comments are stepped over, so a delimiter
-    quoted or commented on one line opens nothing.
+    A header spelled inside a multiline string or an array value is text,
+    not a table, so `_drop` must know either is open before it reads a
+    line as a header. Single-line strings and comments are stepped over,
+    so a delimiter or bracket quoted or commented on one line opens
+    nothing. A multiline string may close with one or two quotes of its
+    own just inside the delimiter, so the whole closing run of four or
+    five quotes is consumed, not only the delimiter's three.
     """
     pos = 0
     while pos < len(line):
@@ -193,8 +196,14 @@ def _multiline_after(line: str, multiline: str | None) -> str | None:
                 pos += 2  # an escaped quote cannot close a basic string
                 continue
             if line.startswith(multiline, pos):
-                multiline = None
+                # At most the two quotes TOML lets sit inside the closing
+                # delimiter; a sixth quote starts something else.
                 pos += 3
+                extra = 0
+                while extra < 2 and pos < len(line) and line[pos] == multiline[0]:
+                    pos += 1
+                    extra += 1
+                multiline = None
                 continue
             pos += 1
             continue
@@ -211,25 +220,37 @@ def _multiline_after(line: str, multiline: str | None) -> str | None:
                 pos += 2 if char == '"' and line[pos] == "\\" else 1
             pos += 1
             continue
+        if char == "[":
+            depth += 1
+        elif char == "]":
+            depth = max(0, depth - 1)
         pos += 1
-    return multiline
+    return multiline, depth
 
 
 def _drop(text: str) -> str:
     """Removes `[wallet_policy]` and every table under it, however spelled:
     the writer owns them all, so a stale account or asset table left behind
     by a commented or quoted header must not survive into the new policy.
-    A header spelled inside a multiline string is that string's text, so
-    it neither starts nor ends the policy being dropped."""
+    A header spelled inside a multiline string or an array is that
+    value's text, so it neither starts nor ends the policy being dropped."""
     out: list[str] = []
     skipping = False
     multiline: str | None = None
-    for line in text.splitlines(keepends=True):
-        if multiline is None:
+    depth = 0
+    # TOML lines end at LF (or CRLF) only: str.splitlines also splits at
+    # U+0085/U+2028, which TOML lets sit inside a single-line string, and
+    # the tail of such a string must not be scanned as its own line.
+    parts = text.split("\n")
+    lines = [part + "\n" for part in parts[:-1]]
+    if parts[-1]:
+        lines.append(parts[-1])
+    for line in lines:
+        if multiline is None and depth == 0:
             segments = _segments(line)
             if segments is not None:
                 skipping = segments[:1] == ("wallet_policy",)
-        multiline = _multiline_after(line, multiline)
+        multiline, depth = _context_after(line, multiline, depth)
         if not skipping:
             out.append(line)
     return "".join(out)
