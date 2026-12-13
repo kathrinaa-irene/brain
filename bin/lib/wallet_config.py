@@ -178,16 +178,58 @@ def _segments(header: str) -> tuple[str, ...] | None:
     return tuple(segments)
 
 
+def _multiline_after(line: str, multiline: str | None) -> str | None:
+    """The multiline-string delimiter still open at the end of `line`.
+
+    A header spelled inside a multiline string is text, not a table, so
+    `_drop` must know a string is open before it reads a line as a header.
+    Single-line strings and comments are stepped over, so a delimiter
+    quoted or commented on one line opens nothing.
+    """
+    pos = 0
+    while pos < len(line):
+        if multiline is not None:
+            if multiline == '"""' and line[pos] == "\\":
+                pos += 2  # an escaped quote cannot close a basic string
+                continue
+            if line.startswith(multiline, pos):
+                multiline = None
+                pos += 3
+                continue
+            pos += 1
+            continue
+        if line.startswith(('"""', "'''"), pos):
+            multiline = line[pos:pos + 3]
+            pos += 3
+            continue
+        char = line[pos]
+        if char == "#":
+            break
+        if char in "\"'":
+            pos += 1
+            while pos < len(line) and line[pos] != char:
+                pos += 2 if char == '"' and line[pos] == "\\" else 1
+            pos += 1
+            continue
+        pos += 1
+    return multiline
+
+
 def _drop(text: str) -> str:
     """Removes `[wallet_policy]` and every table under it, however spelled:
     the writer owns them all, so a stale account or asset table left behind
-    by a commented or quoted header must not survive into the new policy."""
+    by a commented or quoted header must not survive into the new policy.
+    A header spelled inside a multiline string is that string's text, so
+    it neither starts nor ends the policy being dropped."""
     out: list[str] = []
     skipping = False
+    multiline: str | None = None
     for line in text.splitlines(keepends=True):
-        segments = _segments(line)
-        if segments is not None:
-            skipping = segments[:1] == ("wallet_policy",)
+        if multiline is None:
+            segments = _segments(line)
+            if segments is not None:
+                skipping = segments[:1] == ("wallet_policy",)
+        multiline = _multiline_after(line, multiline)
         if not skipping:
             out.append(line)
     return "".join(out)
