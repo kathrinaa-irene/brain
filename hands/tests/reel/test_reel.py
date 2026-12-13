@@ -663,14 +663,16 @@ class FrontRefusesTest(unittest.TestCase):
                "http://reel:8080#", "http://user:secret@reel:8080", "http://@reel:8080",
                "http://reel:99999", "http://reel:0", "http://reel:abc",
                "ftp://reel:21", "file:///etc", "https:///x", "http://reel:8080 ",
-               "http://re\teel:8080", "http://[bad]", "//reel:8080", "reel:8080"]
+               "http://re\teel:8080", "http://[bad]", "//reel:8080", "reel:8080",
+               "http://reel%20x:8080", "https://%72eel.example"]
         for base in bad:
             with self.subTest(base=base):
                 with self.assertRaisesRegex(hand.HandError, "REEL_URL must be an http"):
                     Reel(base)
         for base, want in [("http://reel:8080", "http://reel:8080"),
                            ("https://reel.example:8443/front/", "https://reel.example:8443/front"),
-                           ("http://127.0.0.1:8080", "http://127.0.0.1:8080")]:
+                           ("http://127.0.0.1:8080", "http://127.0.0.1:8080"),
+                           ("https://reel.example/front%20door/", "https://reel.example/front%20door")]:
             with self.subTest(base=base):
                 self.assertEqual(Reel(base)._base, want)
 

@@ -66,8 +66,9 @@ def _base(value: str | None) -> str:
     http on its own network), a host and a possible port, and nothing the
     path would glue onto wrongly — no query or fragment (empty ones
     included, since the raw delimiters are what glue), no credentials, no
-    whitespace or control characters, and no other scheme for the opener
-    to follow instead of HTTP."""
+    whitespace or control characters, no percent-encoded authority (the
+    opener decodes it, so `reel%20x` becomes a host with a space), and no
+    other scheme for the opener to follow instead of HTTP."""
     base = value or DEFAULT_URL
     refused = ReelError("REEL_URL must be an http(s) base with no query, "
                         "fragment or credentials")
@@ -79,7 +80,7 @@ def _base(value: str | None) -> str:
         port = parts.port
     except ValueError:
         raise refused from None
-    if parts.scheme not in ("http", "https") or not host or "@" in parts.netloc or port == 0:
+    if parts.scheme not in ("http", "https") or not host or "@" in parts.netloc or "%" in parts.netloc or port == 0:
         raise refused
     return base.rstrip("/")
 
