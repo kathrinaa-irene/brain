@@ -73,10 +73,13 @@ class SourcesTest(Scratch):
             sources.lobsters(5)
 
     def test_a_base_that_would_glue_the_path_wrong_is_refused(self):
+        # The trailing-space base is quoted: configure() writes teeny.env
+        # unquoted otherwise, and the env parser strips the space before
+        # _base() ever sees it, so the subtest would read the real base.
         bad = ["https://lobste.rs?x=1", "https://lobste.rs#top", "https://lobste.rs?",
                "https://lobste.rs#", "https://lobste.rs:99999", "https://lobste.rs:0",
                "https://lobste.rs:abc", "https://user:secret@lobste.rs", "ftp://localhost:21",
-               "https:///x", "https://lobste.rs ", "https://lo\tbste.rs", "https://[bad]"]
+               "https:///x", '"https://lobste.rs "', "https://lo\tbste.rs", "https://[bad]"]
         for base in bad:
             with self.subTest(base=base):
                 self.configure(LISTEN_LOBSTERS_BASE=base)
