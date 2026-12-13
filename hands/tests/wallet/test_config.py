@@ -126,6 +126,23 @@ class WalletConfigTest(ConfigCase):
         self.assertEqual(doc["inbound"]["agent_id"], "teeny")
         self.assertEqual(doc["wallet_policy"], {"automation_enabled": False, "apply_to_interactive": True, "assets": []})
 
+    def test_a_table_after_the_policy_is_kept_however_its_header_is_spelled(self):
+        # TOML decodes a quoted segment's \\U escape and lets a quoted
+        # segment hold a `]`: neither header is part of the policy above it,
+        # so neither table may be dropped with it. The account table spells
+        # wallet_policy with that same escape and must still go.
+        self.config.write_text(
+            '[wallet_policy]\nautomation_enabled = true\n\n'
+            '["wallet\\U0000005fpolicy".accounts.solana_1]\nallowed_programs = ["stale"]\n\n'
+            '[inbound.sources."\\U00000078:mentions"]\nagent_id = "teeny-mentions"\n\n'
+            '[notes."a]b"]\ntext = "kept"\n'
+        )
+        code, _, _, doc = self.run_it({"DRY_RUN": "1"})
+        self.assertEqual(code, 0)
+        self.assertEqual(doc["wallet_policy"], {"automation_enabled": False, "apply_to_interactive": True, "assets": []})
+        self.assertEqual(doc["inbound"]["sources"]["x:mentions"]["agent_id"], "teeny-mentions")
+        self.assertEqual(doc["notes"]["a]b"]["text"], "kept")
+
     def test_check(self):
         self.env.write_text("WALLET_CLUSTER=devnet\n")
         err = io.StringIO()
