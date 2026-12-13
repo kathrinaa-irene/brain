@@ -36,8 +36,16 @@ _LOCAL = ("127.0.0.1", "localhost", "::1")
 
 def _base(value: str | None) -> str:
     base = (value or X_API_BASE).rstrip("/")
-    parts = urllib.parse.urlsplit(base)
-    if parts.scheme != "https" and (parts.hostname or "") not in _LOCAL:
+    # urlsplit strips tabs/newlines before parsing but the raw string is
+    # what paths are glued onto and Request re-parses, so whitespace or
+    # control characters would validate as one host and call another.
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in base):
+        raise hand.HandError("X_API_BASE must be an https base with no query, fragment or credentials")
+    try:
+        parts = urllib.parse.urlsplit(base)
+    except ValueError:
+        raise hand.HandError("X_API_BASE must be an https base with no query, fragment or credentials") from None
+    if parts.scheme != "https" and not (parts.scheme == "http" and (parts.hostname or "").lower() in _LOCAL):
         raise hand.HandError("X_API_BASE must be https")
     # Every call carries the bearer or an OAuth signature in its header
     # and glues its path onto the base, so a query, a fragment or

@@ -208,7 +208,13 @@ class ErrorsTest(Scratch):
                      "https://user:secret@api.x.com",
                      "https://@api.x.com",
                      "https://api.x.com:99999",
-                     "https:///2"):
+                     "https:///2",
+                     "ftp://127.0.0.1",
+                     "file://localhost",
+                     "https://[bad]",
+                     "https://api.x.com\t/2",
+                     "https://api.x.com ",
+                     "https://user:s@api.x.com\uff0fevil:443"):
             with self.subTest(base=base):
                 with self.assertRaises(hand.HandError):
                     XApi(base, oauth, None, "tinyterminal_")
