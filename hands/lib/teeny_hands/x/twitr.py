@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import urllib.parse
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Mapping, Sequence
 
@@ -52,6 +53,7 @@ FREE = 1
 MAX_RESULTS = 100
 
 _TITLE_CHARS = 200
+_LOCAL = ("127.0.0.1", "localhost", "::1")
 
 Core = Callable[..., Any]
 
@@ -229,13 +231,44 @@ def _written_id(response: Mapping[str, Any]) -> str | None:
 
 # --- the client --------------------------------------------------------------------------
 
+def _base(value: str) -> str:
+    """`TWITR_API_BASE`, checked before it can name a paid call: https (or a
+    local fake), a host, a possible port, and no query, fragment or
+    credentials. The wallet's x402 gate holds the finished URL to https, no
+    credentials and its host allowlist, but the path is glued onto this base
+    first, so a query or fragment in it would put the path after them -- a
+    paid call to the wrong address -- and an impossible port, whitespace the
+    gate's parse strips but the core's may not, or an authority `urlsplit`
+    itself refuses would only fail later and stranger. Empty query/fragment/
+    userinfo count: `urlsplit` reports those as "", so the raw delimiters
+    are refused too."""
+    base = value.rstrip("/")
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in base):
+        raise hand.HandError("TWITR_API_BASE must be an https base with no query, fragment or credentials")
+    try:
+        parts = urllib.parse.urlsplit(base)
+    except ValueError:
+        raise hand.HandError("TWITR_API_BASE must be an https base with no query, fragment or credentials") from None
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" and not (parts.scheme == "http" and host in _LOCAL):
+        raise hand.HandError("TWITR_API_BASE must be https")
+    try:
+        port = parts.port
+    except ValueError:
+        port = -1
+    if not host or "@" in parts.netloc or "?" in base or "#" in base \
+            or port is not None and not 1 <= port <= 65535:
+        raise hand.HandError("TWITR_API_BASE must be an https base with no query, fragment or credentials")
+    return base
+
+
 
 class TwitrApi:
     """The reads and raw writes of XApi, served by twitr.sh and paid from
     the wallet. Writes act as `account`, which must be linked to this wallet."""
 
     def __init__(self, base: str, account: str, network: str, max_call_atomic: int, core: Core = _default_core) -> None:
-        self._base = base.rstrip("/")
+        self._base = _base(base)
         self.account = account.lstrip("@")
         self.network = network
         self._max_call = max_call_atomic

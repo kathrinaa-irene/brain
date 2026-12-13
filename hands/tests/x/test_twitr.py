@@ -239,6 +239,34 @@ class WritesTest(Twitr):
         self.assertEqual(self.core.calls, [])
 
 
+
+class BaseTest(Twitr):
+    def test_a_base_that_would_glue_the_paid_path_wrong_is_refused(self):
+        # The path is glued onto TWITR_API_BASE before the wallet gate sees
+        # the URL, so a query/fragment in the base puts the paid path after
+        # it; credentials, an impossible port, whitespace and an authority
+        # urlsplit itself refuses must not reach a paid call either.
+        for bad in (
+            "https://twitr.sh?x=1",
+            "https://twitr.sh#top",
+            "https://twitr.sh?",
+            "https://twitr.sh#",
+            "https://user:secret@twitr.sh",
+            "https://@twitr.sh",
+            "https://twitr.sh:99999",
+            "https://twitr.sh:0",
+            "https:///api",
+            "http://twitr.sh",
+            "https://twitr.sh\t/api",
+            "https://twitr.sh /api",
+            "https://user:s@twitr.sh\uff0fevil:443",
+        ):
+            with self.subTest(base=bad), self.assertRaises(hand.HandError):
+                twitr.TwitrApi(bad, "tinyterminal_", twitr.DEFAULT_NETWORK, twitr.FLOOR)
+        self.assertEqual(self.core.calls, [])
+        for good in ("https://twitr.sh", "https://twitr.sh/", "https://twitr.test", "http://127.0.0.1:8123"):
+            twitr.TwitrApi(good, "tinyterminal_", twitr.DEFAULT_NETWORK, twitr.FLOOR)
+
 class AccountTest(Twitr):
     def test_connect_signs_in_and_cannot_pay(self):
         self.core.answer(200, {"handle": "tinyterminal_", "connect_url": "https://twitr.test/connect/abc", "expires_in": 900, "other": 1})
