@@ -39,7 +39,9 @@ def base() -> str:
         port = parts.port
     except ValueError:
         port = -1
-    if not parts.hostname or parts.username or parts.password or parts.query or parts.fragment \
+    # urlsplit reports an empty query/fragment/userinfo as "", so the raw
+    # delimiters are refused too: "?" and "#" anywhere, "@" in the netloc.
+    if not parts.hostname or "@" in parts.netloc or "?" in value or "#" in value \
             or port is not None and not 1 <= port <= 65535:
         raise hand.HandError("MOLTBOOK_API_BASE must be an https base with no query, fragment or credentials")
     return value

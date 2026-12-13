@@ -315,6 +315,9 @@ class BaseTest(Scratch):
         for base in ("https://www.moltbook.com/api/v1?x=1",
                      "https://www.moltbook.com/api/v1#top",
                      "https://user:secret@www.moltbook.com/api/v1",
+                     "https://www.moltbook.com/api/v1?",
+                     "https://www.moltbook.com/api/v1#",
+                     "https://@www.moltbook.com/api/v1",
                      "https://www.moltbook.com:99999/api/v1"):
             with self.subTest(base=base):
                 self.configure(MOLTBOOK_API_BASE=base)
