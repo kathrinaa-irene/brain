@@ -107,6 +107,25 @@ class WalletConfigTest(ConfigCase):
         self.run_it(CAPS)
         self.assertEqual(self.config.read_text(), first)
 
+    def test_a_wallet_policy_spelled_another_way_is_still_replaced_whole(self):
+        # A commented or quoted header, and a stale giveaway account under
+        # one, used to survive the rewrite: the duplicate [wallet_policy]
+        # then failed the boot, or the old account kept its signing rights
+        # after giveaways were turned off.
+        self.config.write_text(
+            'api_url = "x"\n\n[ wallet_policy ] # caps from before\n'
+            'automation_enabled = true\napply_to_interactive = false\n\n'
+            '[[ "wallet_policy" . assets ]]\nchain = "solana"\nsymbol = "BONK"\n\n'
+            "[wallet_policy.accounts.solana_1] # the giveaway wallet\n"
+            'allowed_programs = ["stale"]\n\n'
+            '[inbound]\nagent_id = "teeny"\n'
+        )
+        code, _, _, doc = self.run_it({"DRY_RUN": "1"})
+        self.assertEqual(code, 0)
+        self.assertEqual(doc["api_url"], "x")
+        self.assertEqual(doc["inbound"]["agent_id"], "teeny")
+        self.assertEqual(doc["wallet_policy"], {"automation_enabled": False, "apply_to_interactive": True, "assets": []})
+
     def test_check(self):
         self.env.write_text("WALLET_CLUSTER=devnet\n")
         err = io.StringIO()
