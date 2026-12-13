@@ -129,40 +129,52 @@ def account_tables(section: dict | None) -> str:
 
 #: A table header however it is spelled: `[ wallet_policy ] # caps`,
 #: `["wallet_policy".accounts.'solana_1']`, `[[wallet_policy.assets]]`.
-_HEADER = re.compile(r"^\s*\[\[?\s*(.+?)\s*\]\]?\s*(?:#.*)?$")
-_SEGMENT = re.compile(r'\"(?:[^"\\]|\\.)*"|\'[^\']*\'|[A-Za-z0-9_-]+')
+_SEGMENT = re.compile(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'|[A-Za-z0-9_-]+')
 
 
 def _segments(header: str) -> tuple[str, ...] | None:
-    """The dotted name a header spells, unquoted, or None if it is no header."""
-    match = _HEADER.match(header)
-    if not match:
+    """The dotted name a header spells, unquoted, or None if it is no header.
+
+    Parsed segment by segment, not by one regex over the line, so a quoted
+    segment may itself hold a `]` (`[notes."a]b"]`), and a quoted segment is
+    decoded as TOML, not JSON: TOML's `\\U00000078` escape is valid in a
+    header the core reads, and reading it as no header at all would leave
+    the table after a dropped policy looking like part of that policy.
+    """
+    line = header.strip()
+    if not line.startswith("["):
         return None
-    name, segments, pos = match.group(1), [], 0
-    while pos < len(name):
-        segment = _SEGMENT.match(name, pos)
+    array = line.startswith("[[")
+    pos = 2 if array else 1
+    segments: list[str] = []
+    while True:
+        while pos < len(line) and line[pos] in " \t":
+            pos += 1
+        segment = _SEGMENT.match(line, pos)
         if not segment:
             return None
         word = segment.group(0)
         if word[0] == '"':
             try:
-                word = json.loads(word)
-            except ValueError:
+                word = tomllib.loads(f"key = {word}")["key"]
+            except tomllib.TOMLDecodeError:
                 return None
         elif word[0] == "'":
             word = word[1:-1]
         segments.append(word)
         pos = segment.end()
-        while pos < len(name) and name[pos] in " \t":
+        while pos < len(line) and line[pos] in " \t":
             pos += 1
-        if pos < len(name):
-            if name[pos] != ".":
-                return None
+        if pos < len(line) and line[pos] == ".":
             pos += 1
-            while pos < len(name) and name[pos] in " \t":
-                pos += 1
-            if pos >= len(name):
-                return None
+            continue
+        break
+    closing = "]]" if array else "]"
+    if not line.startswith(closing, pos):
+        return None
+    rest = line[pos + len(closing):].strip()
+    if rest and not rest.startswith("#"):
+        return None
     return tuple(segments)
 
 
