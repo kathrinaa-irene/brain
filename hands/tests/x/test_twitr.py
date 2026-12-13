@@ -267,6 +267,23 @@ class BaseTest(Twitr):
         for good in ("https://twitr.sh", "https://twitr.sh/", "https://twitr.test", "http://127.0.0.1:8123"):
             twitr.TwitrApi(good, "tinyterminal_", twitr.DEFAULT_NETWORK, twitr.FLOOR)
 
+    def test_a_refused_base_still_reads_from_x_and_refuses_only_twitr_writes(self):
+        # client() used to construct TwitrApi up front, so a refused base
+        # blocked even the calls that never touch twitr. Reads fall back
+        # to X, a quote (an X write) still goes out, and only the plain
+        # twitr write is refused, before any core call.
+        self.configure(TWITR_API_BASE="http://twitr.sh")
+        self.x.route("GET", "/2/tweets/77", {"data": {"id": "77", "text": "from x"}})
+        self.assertEqual(twitr.client().get_post("77")["text"], "from x")
+        created = self.x.route("POST", "/2/tweets", {"data": {"id": "98"}}, status=201)
+        self.assertEqual(twitr.client().create_post("look", quote="5"), "98")
+        self.assertEqual(created.times[0], 1)
+        with self.assertRaises(hand.HandError):
+            twitr.client().create_post("hi")
+        with self.assertRaises(hand.HandError):
+            twitr.client().like_post("77")
+        self.assertEqual(self.core.calls, [])
+
 class AccountTest(Twitr):
     def test_connect_signs_in_and_cannot_pay(self):
         self.core.answer(200, {"handle": "tinyterminal_", "connect_url": "https://twitr.test/connect/abc", "expires_in": 900, "other": 1})

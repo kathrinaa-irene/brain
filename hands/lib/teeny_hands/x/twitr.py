@@ -468,11 +468,13 @@ class Routed:
     READS = ("get_post", "search_page", "search_posts", "get_conversation", "user_by_username")
     WRITES = ("create_post", "delete_post", "like_post")
 
-    def __init__(self, x: Any, twitr: TwitrApi, reads: bool, writes: bool) -> None:
+    def __init__(self, x: Any, twitr: TwitrApi | None, reads: bool, writes: bool,
+                 error: hand.HandError | None = None) -> None:
         self._x = x
         self._twitr = twitr
         self._reads = reads
         self._writes = writes
+        self._error = error
 
     def __repr__(self) -> str:
         return f"Routed({self._x!r}, reads={'twitr' if self._reads else 'x'}, writes={'twitr' if self._writes else 'x'})"
@@ -493,11 +495,19 @@ class Routed:
         if name in self.WRITES and self._writes:
             if name == "create_post":
                 return self._create_post
+            if self._twitr is None:
+                return self._refused_write
             return getattr(self._twitr, name)
         return getattr(self._x, name)
 
+    def _refused_write(self, *args: Any, **kwargs: Any) -> Any:
+        raise self._error or hand.HandError("twitr is not configured")
+
     def _read(self, name: str) -> Callable[..., Any]:
         def read(*args: Any, **kwargs: Any) -> Any:
+            if self._twitr is None:
+                _warn(f"twitr {name} unavailable ({self._error}); reading from X instead")
+                return getattr(self._x, name)(*args, **kwargs)
             try:
                 return getattr(self._twitr, name)(*args, **kwargs)
             except (TwitrError, hand.Refused) as exc:
@@ -509,6 +519,8 @@ class Routed:
     def _create_post(self, text: str, reply_to: str | None = None, quote: str | None = None, media_ids: Sequence[str] = ()) -> str:
         if media_ids or quote:
             return self._x.create_post(text, reply_to=reply_to, quote=quote, media_ids=media_ids)
+        if self._twitr is None:
+            raise self._error or hand.HandError("twitr is not configured")
         return self._twitr.create_post(text, reply_to=reply_to, quote=quote)
 
 
@@ -521,7 +533,14 @@ def client(core: Core = _default_core) -> Any:
     reads, writes = hand.flag("X_TWITR_READS", False), hand.flag("X_TWITR_WRITES", False)
     if not (reads or writes):
         return x
-    return Routed(x, TwitrApi.from_settings(core), reads, writes)
+    try:
+        return Routed(x, TwitrApi.from_settings(core), reads, writes)
+    except hand.HandError as exc:
+        # A twitr base (or cap) that is refused must not block the calls
+        # that never touch twitr: X-only operations still go to X, reads
+        # fall back to X as they do when twitr fails, and only a write
+        # routed to twitr is refused, before anything is dispatched.
+        return Routed(x, None, reads, writes, exc)
 
 
 def _warn(message: str) -> None:
